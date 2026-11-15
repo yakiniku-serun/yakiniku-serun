@@ -1,6 +1,7 @@
 import math
 from PIL import Image, ImageDraw
-W_, H_ = 32, 45
+W_, H_ = 38, 45
+OX = 6
 K, Wh = (0, 0, 0, 255), (255, 255, 255, 255)
 def R(x0, y0, x1, y1, c): d.rectangle([x0, y0, x1, y1], fill=c)
 def box(x0, y0, x1, y1): R(x0, y0, x1, y1, K); R(x0 + 1, y0 + 1, x1 - 1, y1 - 1, Wh)
@@ -16,6 +17,26 @@ GAZE = [(-1, 0), (0, -1), (1, 0), (0, 1)]   # 左・上・右・下
 from random import Random
 rng = Random(5)
 SMOKE = []
+GLYPH = [
+ [".#...",
+  "#####",
+  ".#..#",
+  ".#...",
+  "..###"],
+ ["#..#.",
+  "#..#.",
+  "#..#.",
+  "#..##",
+  "#.##."],
+ ["#....",
+  ".#..#",
+  "....#",
+  "...#.",
+  "###.."],
+]
+def rng2(a, b, c):
+    import hashlib
+    return int(hashlib.md5(f'{a}{b}{c}'.encode()).hexdigest()[:4], 16) / 65535
 frames = []
 for f in range(32):
     im = Image.new('RGBA', (W_, H_), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
@@ -58,14 +79,6 @@ for f in range(32):
     box(8, 23, 11, 25)
     body_l = im
     # 煙
-    # かすかな煙（薄いグレーがゆらゆら上がって消える）
-    for j, x0 in enumerate((4, 7)):
-        for k in range(3):
-            age = ((f + j * 5 + k * 11) % 16) / 16
-            yy = 20 - int(age * 9)
-            xx = x0 + int(round(math.sin(age * 6 + j) * 1.2))
-            g = int(170 + 70 * age)
-            if age < 0.95: im.putpixel((xx, yy), (g, g, g, 255))
     # --- 頭（別レイヤー・顔を縦に大きく）
     hd = Image.new('RGBA', (W_, H_), (0, 0, 0, 0)); im = hd; d = ImageDraw.Draw(im)
     R(17, 15, 20, 17, K); R(18, 15, 19, 17, Wh)                   # 首
@@ -83,9 +96,26 @@ for f in range(32):
         R(16, 12, 19, 12, K)
     P([(25, 7), (25, 8), (25, 9)])                                 # 耳
     frame = Image.new('RGBA', (W_, H_), (0, 0, 0, 0))
-    frame.alpha_composite(im_legs, (0, 3))
-    frame.alpha_composite(body_l, (0, bob + 3))
-    frame.alpha_composite(hd, (0, bob + 1))
+    frame.alpha_composite(im_legs, (OX, 3))
+    frame.alpha_composite(body_l, (OX, bob + 3))
+    frame.alpha_composite(hd, (OX, bob + 1))
+    # 煙が「セルン」の文字になって立ちのぼり、消えていく
+    for li, gl in enumerate(GLYPH):              # セ → ル → ン の順に1文字ずつ
+        t_ = (f - li * 9) % 32
+        LIFE = 22
+        if t_ >= LIFE: continue
+        age = t_ / LIFE
+        dx = [-3, 0, 3][li]
+        cx = 9 + int(round(dx * age + math.sin(age * 6 + li) * 1.3 * age))
+        by = 23 + bob - int(age * 16)
+        for yy, row in enumerate(gl):
+            for xx, ch in enumerate(row):
+                if ch != '#': continue
+                if rng2(li, xx, yy) <= age ** 1.5 * 1.15: continue   # だんだん抜けていく
+                g = int(100 + 150 * age)
+                px, py = cx + xx, by - 5 + yy
+                if 0 <= px < W_ and 0 <= py < H_:
+                    frame.putpixel((px, py), (g, g, g, 255))
     frames.append(frame)
 im = frames[0]
 im.save('kanteki_ojisan_dot.png')
