@@ -17,10 +17,13 @@ A = os.path.join(HERE, 'assets')
 W, H, FPS, SEC = 1080, 1920, 30, 15
 FB = '/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc'
 FR = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
+FY = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'YuseiMagic-Regular.ttf')   # お店の字体
+USE_Y = [False]
 _fc = {}
 def font(sz, black=True):
-    k = (sz, black)
-    if k not in _fc: _fc[k] = ImageFont.truetype(FB if black else FR, sz, index=0)
+    k = (sz, black, USE_Y[0])
+    if k not in _fc:
+        _fc[k] = ImageFont.truetype(FY, sz) if USE_Y[0] else ImageFont.truetype(FB if black else FR, sz, index=0)
     return _fc[k]
 INK, RED, BLUE, BG = (34, 34, 34), (214, 51, 51), (42, 111, 209), (255, 255, 255)
 WK = ['月', '火', '水', '木', '金', '土', '日']   # date.weekday() 順
@@ -52,8 +55,8 @@ THEMES = {
     (11, 'announce'): dict(accent=(200, 60, 40), fx='maple', cols=[(215, 70, 45), (235, 150, 40)], tag='紅葉'),
     (11, 'reminder'): dict(accent=(185, 95, 40), fx='maple', cols=[(205, 70, 45), (230, 175, 40), (220, 120, 40)], tag='晩秋',
                            bg=((250, 236, 214), (255, 251, 244)), deco=['leafgarland', 'imo'], greet='〜 秋の夜長は焼肉で 〜', costume='kuri', bgm='autumn'),
-    (12, 'announce'): dict(accent=(40, 130, 80), fx='snow', cols=[(150, 185, 220)], tag='冬', bg=((222, 236, 248), (250, 252, 255)),
-                           deco=['holly', 'tree', 'snowground'], greet='〜 Merry Christmas 〜', costume='santa'),
+    (12, 'announce'): dict(accent=(200, 45, 50), fx='none', cols=[(255, 255, 255)], tag='クリスマス', night=True, yusei=True,
+                           deco=['lights'], greet='〜 Merry Christmas 〜', costume='santa', bgm='xmas'),
     (12, 'reminder'): dict(accent=(200, 50, 50), fx='star', cols=[(225, 180, 50)], tag='年の瀬', bg=((252, 238, 228), (255, 252, 248)),
                            deco=['mizuhiki', 'kadomatsu', 'kagami'], greet='〜 よいお年を ・ 謹賀新年 〜', costume='mochi'),
 }
@@ -272,6 +275,156 @@ def deco_imo(d, t):
 DECO = dict(leafgarland=deco_leafgarland, imo=deco_imo, holly=deco_holly, tree=deco_tree, snowground=deco_snowground,
             mizuhiki=deco_mizuhiki, kadomatsu=deco_kadomatsu, kagami=deco_kagami)
 
+
+# ---------- クリスマスの夜（ランクアップ版） ----------
+from PIL import ImageFilter
+def _glow(r, col, k=0.55):
+    g = Image.new('RGBA', (r * 4, r * 4), col + (0,)); gd = ImageDraw.Draw(g)
+    gd.ellipse([r, r, r * 3, r * 3], fill=col + (int(255 * k),))
+    return g.filter(ImageFilter.GaussianBlur(r * 0.6))
+
+class Night:
+    def __init__(self, seed=1):
+        r = random.Random(seed)
+        bg = Image.new('RGB', (W, H)); d = ImageDraw.Draw(bg)
+        for y in range(0, H, 4):                          # 夜空のグラデーション
+            k = y / H
+            top, mid, bot = (10, 18, 48), (30, 48, 104), (70, 96, 160)
+            c = tuple(int(top[i] + (mid[i] - top[i]) * min(1, k / 0.6) + (bot[i] - mid[i]) * max(0, (k - 0.6) / 0.4)) for i in range(3))
+            d.rectangle([0, y, W, y + 4], fill=c)
+        bg = bg.convert('RGBA')
+        mg = _glow(110, (255, 240, 200), 0.35); bg.alpha_composite(mg, (850 - 220, 105 - 220))   # 月あかり
+        d = ImageDraw.Draw(bg)
+        d.ellipse([850 - 62, 105 - 62, 850 + 62, 105 + 62], fill=(255, 246, 214))
+        for _ in range(4):
+            x, y, rr = r.uniform(810, 880), r.uniform(75, 135), r.uniform(6, 12)
+            d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=(240, 228, 192))
+        self.stars = [(r.uniform(0, W), r.uniform(0, 1100), r.uniform(1.5, 4), r.uniform(0, 6.3)) for _ in range(90)]
+        # 雪の町なみ（窓に灯り）
+        town = Image.new('RGBA', (W, H), (0, 0, 0, 0)); td = ImageDraw.Draw(town)
+        x = -20; self.windows = []
+        while x < W:
+            w = r.randint(110, 190); h = r.randint(170, 330); base = H - 150
+            td.rectangle([x, base - h, x + w, base], fill=(22, 30, 66))
+            td.polygon([(x - 14, base - h), (x + w / 2, base - h - r.randint(60, 110)), (x + w + 14, base - h)], fill=(22, 30, 66))
+            td.polygon([(x - 14, base - h), (x + w / 2, base - h - 70), (x + w + 14, base - h), (x + w / 2, base - h - 48)], fill=(235, 242, 255))
+            for wy in range(base - h + 30, base - 40, 70):
+                for wx in range(x + 22, x + w - 30, 52):
+                    if r.random() < 0.7: self.windows.append((wx, wy, r.uniform(0, 6.3)))
+            x += w + r.randint(-10, 20)
+        self.town = town
+        self.bg = bg
+        self.flakes = []
+        for layer, (n, rad, sp, blur) in enumerate(((70, 3, 40, 1.2), (45, 6, 75, 0), (16, 11, 130, 2.5))):
+            spr = _glow(rad, (255, 255, 255), 0.95) if blur else None
+            for _ in range(n):
+                self.flakes.append(dict(x=r.uniform(0, W), y=r.uniform(0, H), r=rad * r.uniform(0.7, 1.3), sp=sp * r.uniform(0.8, 1.2),
+                                        ph=r.uniform(0, 6.3), sw=r.uniform(15, 40), spr=spr, layer=layer))
+        self.bokeh = [(r.uniform(0, W), r.uniform(700, 1500), r.randint(26, 60), r.choice([(255, 200, 90), (255, 120, 110), (140, 200, 255), (255, 230, 160)]), r.uniform(0, 6.3))
+                      for _ in range(14)]
+        self.bokeh_spr = {(rr, c): _glow(rr, c, 0.28) for (_, _, rr, c, _) in self.bokeh}
+        self.wglow = _glow(16, (255, 200, 110), 0.7)
+        self.sglow = _glow(12, (255, 255, 255), 0.8)
+        self.lglow = {c: _glow(18, c, 0.85) for c in ((255, 70, 70), (255, 210, 70), (90, 200, 120), (90, 160, 255))}
+
+    def draw_back(self, im, t):
+        im.alpha_composite(self.bg)
+        d = ImageDraw.Draw(im)
+        for (x, y, rr, ph) in self.stars:
+            tw = (math.sin(t * 2.5 + ph) + 1) / 2
+            r = rr * (0.4 + 0.6 * tw); c = int(170 + 85 * tw)
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(c, c, 255))
+        # サンタのソリが月の前を横切る（シルエット）
+        k = (t - 0.3) / 5.0
+        if 0 <= k <= 1:
+            sx = -300 + (W + 560) * k; sy = 150 - math.sin(k * math.pi) * 30
+            col = (252, 226, 160)
+            for j in range(3):                                   # トナカイ
+                rx = sx + 120 + j * 70; ry = sy - 10 + math.sin(t * 9 + j) * 6
+                d.ellipse([rx - 26, ry - 12, rx + 26, ry + 12], fill=col)
+                d.line([rx + 20, ry - 6, rx + 34, ry - 28], fill=col, width=7)
+                d.line([rx + 32, ry - 28, rx + 26, ry - 44], fill=col, width=4); d.line([rx + 32, ry - 28, rx + 44, ry - 42], fill=col, width=4)
+                for lx in (-16, 14):
+                    d.line([rx + lx, ry + 8, rx + lx + 8 * math.sin(t * 12 + j + lx), ry + 30], fill=col, width=5)
+            d.line([sx + 60, sy + 4, sx + 100, sy - 8], fill=col, width=4)
+            d.polygon([(sx - 40, sy - 10), (sx + 60, sy - 10), (sx + 70, sy + 18), (sx - 30, sy + 22)], fill=col)
+            d.line([sx - 46, sy + 30, sx + 80, sy + 26], fill=col, width=6)
+            d.ellipse([sx - 14, sy - 52, sx + 22, sy - 12], fill=col)
+            d.polygon([(sx - 40, sy - 30), (sx - 10, sy - 60), (sx - 4, sy - 12)], fill=col)   # プレゼント袋
+            for q in range(10):                                  # キラキラの軌跡
+                qx = sx - 60 - q * 38; qy = sy + 20 + math.sin(q + t * 6) * 10
+                a = 1 - q / 10
+                rr = 6 * a + 2
+                d.ellipse([qx - rr, qy - rr, qx + rr, qy + rr], fill=(255, int(220 + 30 * a), int(140 + 100 * a)))
+        for (x, y, rr, c, ph) in self.bokeh:                     # ぼけた街の灯り
+            y2 = y + math.sin(t * 0.6 + ph) * 20
+            im.alpha_composite(self.bokeh_spr[(rr, c)], (int(x - rr * 2), int(y2 - rr * 2)))
+        im.alpha_composite(self.town)
+        for (wx, wy, ph) in self.windows:
+            im.alpha_composite(self.wglow, (int(wx + 8 - 32), int(wy + 12 - 32)))
+        d = ImageDraw.Draw(im)
+        for (wx, wy, ph) in self.windows:
+            on = 0.75 + 0.25 * math.sin(t * 1.3 + ph)
+            d.rectangle([wx, wy, wx + 18, wy + 26], fill=(255, int(200 * on + 30), int(100 * on)))
+
+    def draw_snow(self, im, t, layers):
+        d = ImageDraw.Draw(im)
+        for f in self.flakes:
+            if f['layer'] not in layers: continue
+            y = (f['y'] + t * f['sp']) % (H + 60) - 30
+            x = f['x'] + math.sin(t * 1.1 + f['ph']) * f['sw']
+            if f['spr'] is not None:
+                rr = int(f['r'])
+                im.alpha_composite(f['spr'] if rr == int(f['spr'].width / 4) else f['spr'], (int(x - f['spr'].width / 2), int(y - f['spr'].height / 2)))
+            else:
+                r = f['r']; d.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255))
+
+    def draw_ground(self, im, t):
+        d = ImageDraw.Draw(im)
+        for i in range(-1, 9):
+            x = i * 150
+            d.ellipse([x - 40, H - 150 + (i % 2) * 24, x + 200, H + 100], fill=(246, 250, 255))
+        # 雪の上のプレゼント
+        for j, (gx, gw, gh, c, rib) in enumerate(((70, 120, 96, (205, 45, 55), (250, 210, 80)), (200, 92, 120, (40, 120, 80), (250, 250, 250)),
+                                                  (305, 104, 80, (60, 110, 200), (250, 210, 80)))):
+            by = H - 70 - j % 2 * 6
+            hop = max(0, math.sin((t * 1.6 + j * 0.7) * math.pi)) * 6 if t > 9 else 0
+            y0 = by - gh - hop
+            d.rounded_rectangle([gx, y0, gx + gw, by - hop], radius=8, fill=c, outline=(30, 30, 40), width=5)
+            d.rectangle([gx + gw / 2 - 9, y0, gx + gw / 2 + 9, by - hop], fill=rib)
+            d.ellipse([gx + gw / 2 - 34, y0 - 26, gx + gw / 2 - 2, y0 + 4], outline=rib, width=8)
+            d.ellipse([gx + gw / 2 + 2, y0 - 26, gx + gw / 2 + 34, y0 + 4], outline=rib, width=8)
+
+    def lights(self, im, t, y0=0):
+        # 上にきらめく電飾ガーランド
+        d = ImageDraw.Draw(im)
+        pts = [(x, y0 + 40 + 34 * abs(math.sin(x / 270 * math.pi))) for x in range(-20, W + 40, 12)]
+        d.line(pts, fill=(30, 60, 40), width=5)
+        cols = list(self.lglow.keys())
+        for i in range(19):
+            x = 20 + i * 57; y = y0 + 40 + 34 * abs(math.sin(x / 270 * math.pi)) + 14
+            c = cols[i % 4]
+            on = (math.sin(t * 4 + i * 1.7) + 1) / 2
+            if on > 0.35: im.alpha_composite(self.lglow[c], (int(x - 36), int(y - 36)))
+            d = ImageDraw.Draw(im)
+            k = 0.55 + 0.45 * on
+            d.ellipse([x - 10, y - 14, x + 10, y + 14], fill=tuple(int(v * k + 255 * (1 - k) * 0.2) for v in c))
+            d.rectangle([x - 6, y - 20, x + 6, y - 12], fill=(60, 60, 60))
+
+    def burst(self, im, cx, cy, k):
+        # 日付に丸がつく時のキラキラ
+        if not (0 < k < 1): return
+        d = ImageDraw.Draw(im)
+        for i in range(10):
+            a = i * 2 * math.pi / 10 + 0.3
+            rr = 40 + 70 * ease(k)
+            x, y = cx + rr * math.cos(a), cy + rr * math.sin(a)
+            s = 12 * (1 - k)
+            c = (255, 210, 70) if i % 2 else (255, 255, 255)
+            pts = [(x + (s if j % 2 == 0 else s * 0.4) * math.cos(-math.pi / 2 + j * math.pi / 4),
+                    y + (s if j % 2 == 0 else s * 0.4) * math.sin(-math.pi / 2 + j * math.pi / 4)) for j in range(8)]
+            d.polygon(pts, fill=c)
+
 # ---------- セルン君 ----------
 KUN = Image.open(os.path.join(A, 'kun2.png')).convert('RGBA')
 EYES = [(332, 392, 398, 442), (482, 392, 538, 440)]
@@ -362,6 +515,7 @@ def bubble(d, cx, cy, w, h, tail_x, tail_y, sc):
 D = dt.date
 def iso(x): return D.fromisoformat(x)
 
+CELLS = {}
 def calendar(d, top, start, end, shown, opens, final, accent, compact, holis):
     cw = 132
     g0 = start - dt.timedelta(days=(start.weekday() + 1) % 7)          # 直前の日曜
@@ -378,6 +532,7 @@ def calendar(d, top, start, end, shown, opens, final, accent, compact, holis):
         idx = (cur - g0).days
         col, row = idx % 7, idx // 7
         cx, cy = x0 + cw * col + cw / 2, top + 90 + row * ch
+        CELLS[cur] = (cx, cy + 4)
         if start <= cur <= end:
             col_ = RED if col == 0 or cur in holis else BLUE if col == 6 else INK
             if cur in shown:
@@ -403,6 +558,8 @@ def make_bgm(path, sec=SEC, seed=0, style=None):
     mel_pat = [[0, 2, 1, 2], [2, 1, 0, 1], [0, 1, 2, 3], [2, 1, 2, 0]]
     if style == 'autumn':
         return _bgm_autumn(path, sec, seed)
+    if style == 'xmas':
+        return _bgm_xmas(path, sec, seed)
     rng = np.random.default_rng(seed)
     def tone(f, dur, amp, kind='bell'):
         t = np.arange(int(sr * dur)) / sr
@@ -482,6 +639,64 @@ def _bgm_autumn(path, sec, seed):
     with wave.open(path, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(pcm.tobytes())
 
+def _bgm_xmas(path, sec, seed):
+    # クリスマス：ジングルベル（1857年・パブリックドメイン）をチェレスタ＋鈴＋ベースで
+    import numpy as np, wave
+    sr = 44100; n = int(sr * sec); out = np.zeros(n)
+    beat = 60 / 128
+    E, G, C, D, F = 76, 79, 72, 74, 77
+    mel = [(E,1),(E,1),(E,2),(E,1),(E,1),(E,2),(E,1),(G,1),(C,1.5),(D,.5),(E,4),
+           (F,1),(F,1),(F,1.5),(F,.5),(F,1),(E,1),(E,1),(E,.5),(E,.5),(E,1),(D,1),(D,1),(E,1),(D,2),(G,2),
+           (E,1),(E,1),(E,2),(E,1),(E,1),(E,2),(E,1),(G,1),(C,1.5),(D,.5),(E,4),
+           (F,1),(F,1),(F,1.5),(F,.5),(F,1),(E,1),(E,1),(E,.5),(E,.5),(G,1),(G,1),(F,1),(D,1),(C,4)]
+    chords = [48, 48, 48, 48, 53, 48, 43, 43, 48, 48, 48, 48, 53, 48, 43, 48]    # C C C C F C G G ...
+    triad = {48: [60, 64, 67], 53: [60, 65, 69], 43: [59, 62, 67]}
+    mf = lambda m: 440 * 2 ** ((m - 69) / 12)
+    def add(sig, at):
+        i = int(at * sr); j = min(n, i + len(sig))
+        if 0 <= i < n: out[i:j] += sig[:j - i]
+    def celesta(f, dur, amp):
+        t = np.arange(int(sr * max(dur, 0.25) * 1.6)) / sr
+        w = np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 2 * t) * np.exp(-t * 6) + 0.2 * np.sin(2 * np.pi * f * 4.2 * t) * np.exp(-t * 14)
+        return amp * w * np.exp(-t * 3.2) * np.minimum(1, t / 0.003)
+    def pad(f, dur, amp):
+        t = np.arange(int(sr * dur)) / sr
+        w = sum(np.sin(2 * np.pi * f * (1 + dt_) * t) for dt_ in (-0.003, 0, 0.003)) / 3
+        env = np.minimum(1, t / 0.15) * np.minimum(1, (dur - t) / 0.2)
+        return amp * w * env
+    def bass(f, dur, amp):
+        t = np.arange(int(sr * dur)) / sr
+        return amp * (np.sin(2 * np.pi * f * t) + 0.25 * np.sin(2 * np.pi * f * 2 * t)) * np.exp(-t * 3) * np.minimum(1, t / 0.01)
+    rng = np.random.default_rng(seed)
+    def bells(amp):                                     # 鈴（シャンシャン）
+        t = np.arange(int(sr * 0.12)) / sr
+        noise = rng.standard_normal(len(t))
+        hp = np.diff(np.concatenate([[0], noise]))
+        ring = sum(np.sin(2 * np.pi * f * t) for f in (5200, 6400, 7900)) * 0.3
+        return amp * (hp * 0.6 + ring) * np.exp(-t * 35)
+    t0 = 0.0
+    for (m, l) in mel:
+        add(celesta(mf(m), l * beat, 0.22), t0)
+        add(celesta(mf(m - 12), l * beat, 0.07), t0 + 0.01)
+        t0 += l * beat
+    bar = beat * 4
+    for b, root in enumerate(chords):
+        tb = b * bar
+        add(bass(mf(root - 12), beat * 1.9, 0.33), tb); add(bass(mf(root - 5), beat * 1.9, 0.26), tb + beat * 2)
+        for m in triad[root]: add(pad(mf(m), bar, 0.035), tb)
+        for k in range(8):
+            add(bells(0.05 if k % 2 == 0 else 0.03), tb + k * beat / 2)
+    fade = np.minimum(1, np.minimum(np.arange(n) / (sr * 0.3), (n - np.arange(n)) / (sr * 1.5)))
+    out = out * fade
+    # 軽いリバーブ
+    rev = out.copy()
+    for dl, g in ((0.073, 0.25), (0.131, 0.18), (0.197, 0.12)):
+        k = int(dl * sr); rev[k:] += out[:-k] * g
+    out = rev / max(1e-9, np.abs(rev).max()) * 0.5
+    pcm = (out * 32767).astype('<i2')
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(pcm.tobytes())
+
 def render(cfg, out):
     start, end = iso(cfg['start']), iso(cfg['end'])
     mode = cfg.get('mode', 'month')                      # month=1日〜末 / week=第3週〜翌月第2週
@@ -509,19 +724,33 @@ def render(cfg, out):
     T_DATES = 2.6
     STEP = min(1.25, 7.2 / max(n, 1))
     T_END = T_DATES + STEP * n
+    USE_Y[0] = bool(th.get('yusei'))
+    NIGHT = Night(start.toordinal()) if th.get('night') else None
     BGIMG = None
     if th.get('bg'):
         BGIMG = Image.new('RGB', (W, H), BG); bg_grad(BGIMG, *th['bg'])
     tmp = tempfile.mkdtemp()
     for fi in range(FPS * SEC):
         t = fi / FPS
-        im = BGIMG.copy() if BGIMG else Image.new('RGB', (W, H), BG)
-        d = ImageDraw.Draw(im)
-        for dk in th.get('deco', []):
-            if dk != 'snowground': DECO[dk](d, t)
-        fx.draw(im, t)
-        d = ImageDraw.Draw(im)
-        if 'snowground' in th.get('deco', []): deco_snowground(d, t)
+        if NIGHT:
+            im = Image.new('RGBA', (W, H), (0, 0, 0, 255))
+            NIGHT.draw_back(im, t); NIGHT.draw_snow(im, t, {0, 1}); NIGHT.draw_ground(im, t)
+            ha = ease(t / 0.5)
+            card = Image.new('RGBA', (W, H), (0, 0, 0, 0)); cd = ImageDraw.Draw(card)
+            cd.rounded_rectangle([56, 200 + 14, W - 56, 690 + 14], radius=44, fill=(0, 0, 20, int(90 * ha)))
+            card = card.filter(ImageFilter.GaussianBlur(14)); cd = ImageDraw.Draw(card)
+            cd.rounded_rectangle([56, 196, W - 56, 688], radius=44, fill=(255, 255, 255, int(246 * ha)))
+            im.alpha_composite(card)
+            NIGHT.lights(im, t)
+            d = ImageDraw.Draw(im)
+        else:
+            im = BGIMG.copy() if BGIMG else Image.new('RGB', (W, H), BG)
+            d = ImageDraw.Draw(im)
+            for dk in th.get('deco', []):
+                if dk != 'snowground': DECO[dk](d, t)
+            fx.draw(im, t)
+            d = ImageDraw.Draw(im)
+            if 'snowground' in th.get('deco', []): deco_snowground(d, t)
         a = ease(t / 0.5)
         im.paste(logo, (70, int(200 - 40 * (1 - a))), logo)
         ctext(d, 300, 'ヤキニク セルン', font(64), INK, W / 2 + 70)
@@ -542,6 +771,11 @@ def render(cfg, out):
         if ca > 0:
             final = ease((t - T_END - 0.3) / 0.5)
             bottom = calendar(d, 710 + int(60 * (1 - ca)), start, end, shown, opens, final, th['accent'], compact, holis)
+            if NIGHT:
+                for i, x in enumerate(closed):
+                    st = T_DATES + STEP * i + 0.4
+                    NIGHT.burst(im, *CELLS[x], (t - st) / 0.8)
+                d = ImageDraw.Draw(im)
         ky = (1700 if th.get('costume') == 'santa' else 1650) if compact else 1620
         enter = ease((t - 0.8) / 0.7)
         kx = W - 200 + int(500 * (1 - enter))
@@ -583,6 +817,8 @@ def render(cfg, out):
                     ctext(d, yy + 122 + i * 46, ln, font(34, False), INK)
             else:
                 ctext(d, yy, 'ご予約はLINEから ／ TEL 078-927-0021', font(34, False), INK)
+        if NIGHT:
+            NIGHT.draw_snow(im, t, {2}); im = im.convert('RGB')
         im.save(os.path.join(tmp, f'{fi:04d}.png'))
         if fi in (60, 200, 330, 420): im.save(out.replace('.mp4', f'_check{fi}.png'))
     bgm = os.path.join(tmp, 'bgm.wav'); make_bgm(bgm, seed=start.toordinal(), style=th.get('bgm'))
