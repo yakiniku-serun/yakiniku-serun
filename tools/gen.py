@@ -55,8 +55,9 @@ THEMES = {
     (11, 'announce'): dict(accent=(200, 60, 40), fx='maple', cols=[(215, 70, 45), (235, 150, 40)], tag='紅葉'),
     (11, 'reminder'): dict(accent=(185, 95, 40), fx='maple', cols=[(205, 70, 45), (230, 175, 40), (220, 120, 40)], tag='晩秋',
                            bg=((250, 236, 214), (255, 251, 244)), deco=['leafgarland', 'imo'], greet='〜 秋の夜長は焼肉で 〜', costume='kuri', bgm='autumn'),
-    (12, 'announce'): dict(accent=(200, 45, 50), fx='none', cols=[(255, 255, 255)], tag='クリスマス', night=True, yusei=True,
-                           deco=['lights'], greet='〜 Merry Christmas 〜', costume='santa', bgm='xmas'),
+    (12, 'announce'): dict(accent=(40, 105, 160), fx='snow', cols=[(165, 195, 228)], tag='冬', bg=((226, 238, 250), (252, 253, 255)), yusei=True,
+                           deco=['snowman', 'snowground'], greet='〜 寒い日は焼肉であったまろう 〜', costume='knit'),
+    # クリスマスの夜テーマ（お菓子プレゼント告知 xmas_short.py で使用。店休日動画とかぶらないよう12月店休日は冬テーマ）
     (12, 'reminder'): dict(accent=(200, 50, 50), fx='star', cols=[(225, 180, 50)], tag='年の瀬', bg=((252, 238, 228), (255, 252, 248)),
                            deco=['mizuhiki', 'kadomatsu', 'kagami'], greet='〜 よいお年を ・ 謹賀新年 〜', costume='mochi'),
 }
@@ -272,7 +273,90 @@ def deco_imo(d, t):
         pts = [(ox + math.sin(n * 0.6 + t * 3 + j) * (5 + n), cy - 50 - n * 10 - k * 50) for n in range(8)]
         d.line(pts, fill=(g, g, g), width=5, joint='curve')
 
-DECO = dict(leafgarland=deco_leafgarland, imo=deco_imo, holly=deco_holly, tree=deco_tree, snowground=deco_snowground,
+_SNOW = {}
+from PIL import ImageFilter
+def _snowman_sprite():
+    # 雪だるま（3倍で描いて縮小・陰影つき）
+    if 'spr' in _SNOW: return _SNOW['spr']
+    from PIL import ImageFilter
+    K = 3; SW_, SH_ = 300 * K, 420 * K
+    im = Image.new('RGBA', (SW_, SH_), (0, 0, 0, 0))
+    def S(*v): return [x * K for x in v]
+    # 地面の影
+    sh = Image.new('RGBA', im.size, (0, 0, 0, 0)); ImageDraw.Draw(sh).ellipse(S(40, 375, 260, 410), fill=(120, 150, 190, 90))
+    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(8 * K)))
+    def ball(cx, cy, r):
+        m = Image.new('L', im.size, 0); ImageDraw.Draw(m).ellipse(S(cx - r, cy - r, cx + r, cy + r), fill=255)
+        layer = Image.new('RGBA', im.size, (255, 255, 255, 255))
+        # 右下だけうっすら青い影（三日月）
+        sa = Image.new('L', im.size, 0); sd = ImageDraw.Draw(sa)
+        sd.ellipse(S(cx - r, cy - r, cx + r, cy + r), fill=150)
+        sd.ellipse(S(cx - r * 1.12, cy - r * 1.15, cx + r * 0.78, cy + r * 0.72), fill=0)
+        sa = sa.filter(ImageFilter.GaussianBlur(r * 0.22 * K))
+        layer.paste((196, 214, 238, 255), (0, 0), sa)
+        hi = Image.new('L', im.size, 0)
+        ImageDraw.Draw(hi).ellipse(S(cx - r * 0.62, cy - r * 0.7, cx - r * 0.18, cy - r * 0.3), fill=255)
+        layer.paste((255, 255, 255, 255), (0, 0), hi.filter(ImageFilter.GaussianBlur(r * 0.1 * K)))
+        layer.putalpha(m)
+        im.alpha_composite(layer)
+        ImageDraw.Draw(im).ellipse(S(cx - r, cy - r, cx + r, cy + r), outline=(160, 185, 215), width=3 * K)
+    d = ImageDraw.Draw(im)
+    # 腕（枝）
+    br = (110, 72, 45)
+    for sg in (-1, 1):
+        x0, y0 = 150 + sg * 80, 245
+        x1, y1 = 150 + sg * 122, 196
+        d.line(S(x0, y0, x1, y1), fill=br, width=7 * K)
+        d.line(S(x0 + sg * 40, y0 - 22, x0 + sg * 52, y0 - 48), fill=br, width=5 * K)
+        d.line(S(x1, y1, x1 + sg * 6, y1 - 22), fill=br, width=4 * K); d.line(S(x1, y1, x1 + sg * 22, y1 - 8), fill=br, width=4 * K)
+    ball(150, 300, 95)
+    ball(150, 165, 66)
+    d = ImageDraw.Draw(im)
+    # ボタン
+    for yy in (262, 300, 338):
+        d.ellipse(S(143, yy - 7, 157, yy + 7), fill=(45, 45, 55)); d.ellipse(S(146, yy - 5, 150, yy - 1), fill=(150, 150, 160))
+    # ほっぺ
+    ck = Image.new('RGBA', im.size, (0, 0, 0, 0)); cd = ImageDraw.Draw(ck)
+    for ex in (-38, 38): cd.ellipse(S(150 + ex - 14, 178, 150 + ex + 14, 194), fill=(255, 150, 160, 150))
+    im.alpha_composite(ck.filter(ImageFilter.GaussianBlur(4 * K))); d = ImageDraw.Draw(im)
+    # 目
+    for ex in (-22, 22):
+        d.ellipse(S(150 + ex - 8, 146, 150 + ex + 8, 166), fill=(35, 35, 45))
+        d.ellipse(S(150 + ex - 4, 149, 150 + ex, 154), fill=(255, 255, 255))
+    # にんじん
+    d.polygon(S(146, 170, 146, 186, 200, 182), fill=(245, 140, 40), outline=(200, 100, 30))
+    for xx in (160, 175): d.line(S(xx, 173, xx, 180), fill=(200, 100, 30), width=2 * K)
+    # 口（石炭の点）
+    for k in range(5):
+        a_ = math.pi * (0.25 + 0.125 * k)
+        d.ellipse(S(150 + 26 * math.cos(a_) - 3.5, 186 + 14 * math.sin(a_) - 3.5, 150 + 26 * math.cos(a_) + 3.5, 186 + 14 * math.sin(a_) + 3.5), fill=(40, 40, 50))
+    # マフラー
+    RED_, RD2 = (210, 55, 60), (170, 35, 45)
+    d.rounded_rectangle(S(92, 216, 208, 244), radius=14 * K, fill=RED_, outline=RD2, width=2 * K)
+    d.polygon(S(168, 236, 196, 236, 202, 300, 172, 304), fill=RED_, outline=RD2)
+    for yy in (252, 270, 288): d.line(S(170, yy, 199, yy - 1), fill=(240, 240, 240), width=4 * K)
+    for k in range(5): d.line(S(174 + k * 6, 303, 173 + k * 6, 316), fill=RD2, width=3 * K)
+    # ニット帽
+    NAVY, CREAM = (40, 105, 160), (250, 244, 228)
+    d.chord(S(96, 70, 204, 190), 180, 360, fill=NAVY, outline=(25, 70, 115), width=2 * K)
+    d.line(S(104, 110, 196, 110), fill=CREAM, width=6 * K)
+    d.rounded_rectangle(S(92, 122, 208, 144), radius=10 * K, fill=CREAM, outline=(200, 190, 165), width=2 * K)
+    for xx in range(100, 204, 9): d.line(S(xx, 126, xx, 140), fill=(215, 205, 180), width=2 * K)
+    for k in range(14):
+        a_ = k * 2 * math.pi / 14
+        d.ellipse(S(150 + 11 * math.cos(a_) - 10, 64 + 11 * math.sin(a_) - 10, 150 + 11 * math.cos(a_) + 10, 64 + 11 * math.sin(a_) + 10), fill=CREAM)
+    d.ellipse(S(140, 54, 160, 74), fill=(255, 252, 240))
+    spr = im.resize((int(SW_ / K * 0.95), int(SH_ / K * 0.95)), Image.LANCZOS)
+    _SNOW['spr'] = spr
+    return spr
+
+def deco_snowman(d, t):
+    spr = _snowman_sprite()
+    ang = math.sin(t * 1.6) * 2.5
+    r = spr.rotate(ang, resample=Image.BICUBIC, center=(spr.width / 2, spr.height))
+    d._image.paste(r, (int(965 - spr.width / 2), int(525 - spr.height)), r)
+
+DECO = dict(snowman=deco_snowman, leafgarland=deco_leafgarland, imo=deco_imo, holly=deco_holly, tree=deco_tree, snowground=deco_snowground,
             mizuhiki=deco_mizuhiki, kadomatsu=deco_kadomatsu, kagami=deco_kagami)
 
 
@@ -460,7 +544,7 @@ def kun(im, cx, cy, s, mo, blink, t, costume=None):
     oy_body = oy + int(PAD * s)
     im.paste(spr, (ox, oy), spr)
     d = ImageDraw.Draw(im)
-    for mx, ph in (() if costume in ('mochi', 'kuri') else ((300, 0.0),) if costume == 'santa' else ((300, 0.0), (510, 1.7))):
+    for mx, ph in (() if costume in ('mochi', 'kuri') else ((300, 0.0),) if costume in ('santa', 'knit') else ((300, 0.0), (510, 1.7))):
         for j in range(2):
             k = ((t * 0.9 + ph * 0.3 + j * 0.5) % 1.0)
             pts = [(ox + mx * s + math.sin(n * 0.55 + t * 3 + ph) * (6 + n * 1.3), oy_body + 40 * s - n * 9 - k * 60) for n in range(8)]
@@ -479,6 +563,19 @@ def costume_draw(d, kind, t, P):
         d.rounded_rectangle([335, P - 2, 685, P + 64], radius=30, fill=WHITE_, outline=INK, width=LW)
         r = 36
         d.ellipse([tip[0] - r, tip[1] - r, tip[0] + r, tip[1] + r], fill=WHITE_, outline=INK, width=LW)
+    elif kind == 'knit':
+        # 網の上にニット帽（ぼんぼん付き）
+        NAVY, CREAM = (40, 105, 160), (250, 244, 228)
+        sw = math.sin(t * 2.2) * 8
+        d.chord([355, P - 160, 675, P + 180], 180, 360, fill=NAVY, outline=INK, width=LW)
+        for k, yy in enumerate((P - 95, P - 45)):
+            d.line([410 - k * 30, yy, 620 + k * 30, yy], fill=CREAM, width=12)
+        d.rounded_rectangle([335, P - 6, 695, P + 64], radius=24, fill=CREAM, outline=INK, width=LW)
+        for x in range(360, 680, 30):
+            d.line([x, P + 6, x, P + 52], fill=(205, 195, 170), width=5)
+        r = 40
+        cx, cy = 515 + sw, P - 170
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=CREAM, outline=INK, width=LW)
     elif kind == 'kuri':
         # 網の上で栗が焼けて、順番にぴょんと跳ねる
         for i, (mx, ph) in enumerate(((170, 0.0), (360, 0.9), (550, 1.8))):
@@ -776,7 +873,7 @@ def render(cfg, out):
                     st = T_DATES + STEP * i + 0.4
                     NIGHT.burst(im, *CELLS[x], (t - st) / 0.8)
                 d = ImageDraw.Draw(im)
-        ky = (1700 if th.get('costume') == 'santa' else 1650) if compact else 1620
+        ky = (1745 if th.get('costume') == 'knit' else 1700 if th.get('costume') == 'santa' else 1650) if compact else 1620
         enter = ease((t - 0.8) / 0.7)
         kx = W - 200 + int(500 * (1 - enter))
         talking = T_DATES <= t < T_END or (T_END + 0.6 <= t < T_END + 2.4)
