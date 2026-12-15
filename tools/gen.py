@@ -57,9 +57,9 @@ THEMES = {
                            bg=((250, 236, 214), (255, 251, 244)), deco=['leafgarland', 'imo'], greet='〜 秋の夜長は焼肉で 〜', costume='kuri', bgm='autumn'),
     (12, 'announce'): dict(accent=(40, 105, 160), fx='snow', cols=[(165, 195, 228)], tag='冬', bg=((226, 238, 250), (252, 253, 255)), yusei=True,
                            deco=['snowman', 'snowground'], greet='〜 寒い日は焼肉であったまろう 〜', costume='knit'),
-    # クリスマスの夜テーマ（お菓子プレゼント告知 xmas_short.py で使用。店休日動画とかぶらないよう12月店休日は冬テーマ）
-    (12, 'reminder'): dict(accent=(200, 50, 50), fx='star', cols=[(225, 180, 50)], tag='年の瀬', bg=((252, 238, 228), (255, 252, 248)),
-                           deco=['mizuhiki', 'kadomatsu', 'kagami'], greet='〜 よいお年を ・ 謹賀新年 〜', costume='mochi'),
+    # 年末年始（12/20〜1/9）：門松＋鏡餅の一枚絵・網でお餅・琴と鼓のお正月BGM
+    (12, 'reminder'): dict(accent=(200, 50, 50), fx='star', cols=[(225, 180, 50)], tag='年の瀬', bg=((252, 238, 228), (255, 252, 248)), yusei=True,
+                           deco=['mizuhiki', 'shogatsu'], greet='〜 よいお年を ・ 謹賀新年 〜', costume='mochi', bgm='shogatsu'),
 }
 
 def ease(x): x = max(0, min(1, x)); return 1 - (1 - x) ** 3
@@ -356,8 +356,77 @@ def deco_snowman(d, t):
     r = spr.rotate(ang, resample=Image.BICUBIC, center=(spr.width / 2, spr.height))
     d._image.paste(r, (int(965 - spr.width / 2), int(525 - spr.height)), r)
 
+def _shogatsu_sprite():
+    # 門松（右）と鏡餅（左手前）の一枚絵。3倍で描いて縮小・陰影つき
+    if 'sho' in _SNOW: return _SNOW['sho']
+    K = 3; SW_, SH_ = 240, 390
+    im = Image.new('RGBA', (SW_ * K, SH_ * K), (0, 0, 0, 0))
+    def S(*v): return [x * K for x in v]
+    def blur_layer(fn, r):
+        L = Image.new('RGBA', im.size, (0, 0, 0, 0)); fn(ImageDraw.Draw(L)); im.alpha_composite(L.filter(ImageFilter.GaussianBlur(r * K)))
+    blur_layer(lambda d: d.ellipse(S(16, 362, 230, 380), fill=(150, 110, 90, 70)), 3)          # 地面の影
+    d = ImageDraw.Draw(im)
+    # ---- 門松 ----
+    GR, GR2, GR3, CUT = (70, 150, 80), (40, 110, 55), (120, 190, 110), (225, 220, 150)
+    for cx, top in ((150, 120), (178, 40), (206, 150)):                                        # 竹（そぎ切り）
+        w = 15
+        d.polygon(S(cx - w, top + 14, cx + w, top - 8, cx + w, 300, cx - w, 300), fill=GR, outline=GR2)
+        d.polygon(S(cx - w + 4, top + 12, cx - w + 9, top + 9, cx - w + 9, 300, cx - w + 4, 300), fill=GR3)   # つや
+        d.polygon(S(cx - w, top + 14, cx + w, top - 8, cx + w - 4, top + 2, cx - w + 2, top + 20), fill=CUT, outline=GR2)
+        for ny in (top + 70, top + 150):
+            if ny < 290: d.line(S(cx - w, ny, cx + w, ny - 2), fill=GR2, width=3 * K)
+    for j in range(9):                                                                          # 松
+        a = math.pi * (1.08 + 0.105 * j)
+        bx, by = 178 + 70 * math.cos(a) * 1.1, 262 + 46 * math.sin(a)
+        d.line(S(178, 270, bx, by), fill=(70, 75, 40), width=3 * K)
+        for n in range(13):
+            aa = a + (n - 6) * 0.2
+            ln = 26 - abs(n - 6) * 1.5
+            d.line(S(bx, by, bx + ln * math.cos(aa), by + ln * math.sin(aa)), fill=(35, 105, 55) if n % 2 else (55, 130, 65), width=3 * K)
+        d.ellipse(S(bx - 6, by - 6, bx + 6, by + 6), fill=(35, 105, 55))
+    for (px, py) in ((122, 236), (232, 230), (200, 214)):                                       # 梅の花
+        for k in range(5):
+            a = -math.pi / 2 + k * 2 * math.pi / 5
+            d.ellipse(S(px + 7 * math.cos(a) - 6, py + 7 * math.sin(a) - 6, px + 7 * math.cos(a) + 6, py + 7 * math.sin(a) + 6), fill=(225, 70, 90))
+        d.ellipse(S(px - 3, py - 3, px + 3, py + 3), fill=(250, 215, 90))
+    d.rounded_rectangle(S(118, 290, 238, 372), radius=10 * K, fill=(220, 190, 120), outline=(160, 120, 60), width=2 * K)   # わらの台
+    for x in range(124, 236, 7): d.line(S(x, 294, x, 368), fill=(190, 155, 85), width=K)
+    for yy in (306, 352): d.rectangle(S(116, yy - 4, 240, yy + 4), fill=(110, 70, 40))
+    # ---- 鏡餅 ----
+    cx, by = 70, 378
+    d.polygon(S(cx - 62, by, cx + 62, by, cx + 52, by - 44, cx - 52, by - 44), fill=(245, 232, 205), outline=(185, 160, 120))   # 三方
+    d.ellipse(S(cx - 14, by - 32, cx + 14, by - 12), fill=(215, 195, 160))
+    d.rectangle(S(cx - 62, by - 54, cx + 62, by - 44), fill=(235, 220, 190), outline=(185, 160, 120))
+    d.polygon(S(cx - 52, by - 54, cx, by - 70, cx + 52, by - 54, cx, by - 44), fill=(220, 50, 55))                         # 四方紅
+    def mochi(mx, my, rx, ry):
+        m = Image.new('L', im.size, 0); ImageDraw.Draw(m).ellipse(S(mx - rx, my - ry, mx + rx, my + ry), fill=255)
+        layer = Image.new('RGBA', im.size, (255, 255, 255, 255))
+        sa = Image.new('L', im.size, 0); sd = ImageDraw.Draw(sa)
+        sd.ellipse(S(mx - rx, my - ry, mx + rx, my + ry), fill=140); sd.ellipse(S(mx - rx * 1.1, my - ry * 1.3, mx + rx * 0.9, my + ry * 0.55), fill=0)
+        layer.paste((228, 216, 200, 255), (0, 0), sa.filter(ImageFilter.GaussianBlur(ry * 0.3 * K)))
+        layer.putalpha(m); im.alpha_composite(layer)
+        ImageDraw.Draw(im).ellipse(S(mx - rx, my - ry, mx + rx, my + ry), outline=(200, 185, 165), width=2 * K)
+    mochi(cx, by - 80, 56, 28)
+    mochi(cx, by - 118, 42, 22)
+    d = ImageDraw.Draw(im)
+    d.ellipse(S(cx - 20, by - 172, cx + 20, by - 134), fill=(245, 145, 35), outline=(205, 105, 20), width=2 * K)   # だいだい
+    d.ellipse(S(cx - 10, by - 164, cx - 2, by - 156), fill=(255, 200, 120))
+    d.polygon(S(cx - 2, by - 170, cx + 26, by - 188, cx + 14, by - 166), fill=(60, 140, 60), outline=(40, 100, 45))
+    spr = im.resize((SW_, SH_), Image.LANCZOS)
+    _SNOW['sho'] = spr
+    return spr
+
+def deco_shogatsu(d, t):
+    spr = _shogatsu_sprite()
+    d._image.paste(spr, (1058 - spr.width, 520 - spr.height), spr)
+    # 金色のきらめき
+    for j, (x, y) in enumerate(((870, 200), (1045, 135), (860, 285))):
+        tw = (math.sin(t * 3 + j * 2.1) + 1) / 2
+        r = 6 + 12 * tw
+        d.line([x - r, y, x + r, y], fill=(230, 185, 60), width=4); d.line([x, y - r, x, y + r], fill=(230, 185, 60), width=4)
+
 DECO = dict(snowman=deco_snowman, leafgarland=deco_leafgarland, imo=deco_imo, holly=deco_holly, tree=deco_tree, snowground=deco_snowground,
-            mizuhiki=deco_mizuhiki, kadomatsu=deco_kadomatsu, kagami=deco_kagami)
+            mizuhiki=deco_mizuhiki, kadomatsu=deco_kadomatsu, kagami=deco_kagami, shogatsu=deco_shogatsu)
 
 
 # ---------- クリスマスの夜（ランクアップ版） ----------
@@ -657,6 +726,8 @@ def make_bgm(path, sec=SEC, seed=0, style=None):
         return _bgm_autumn(path, sec, seed)
     if style == 'xmas':
         return _bgm_xmas(path, sec, seed)
+    if style == 'shogatsu':
+        return _bgm_shogatsu(path, sec, seed)
     rng = np.random.default_rng(seed)
     def tone(f, dur, amp, kind='bell'):
         t = np.arange(int(sr * dur)) / sr
@@ -788,6 +859,62 @@ def _bgm_xmas(path, sec, seed):
     # 軽いリバーブ
     rev = out.copy()
     for dl, g in ((0.073, 0.25), (0.131, 0.18), (0.197, 0.12)):
+        k = int(dl * sr); rev[k:] += out[:-k] * g
+    out = rev / max(1e-9, np.abs(rev).max()) * 0.5
+    pcm = (out * 32767).astype('<i2')
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(pcm.tobytes())
+
+def _bgm_shogatsu(path, sec, seed):
+    # お正月：琴（陽音階・オリジナル旋律）＋鼓＋締太鼓。最初に琴のグリッサンド「さらりん」
+    import numpy as np, wave
+    sr = 44100; n = int(sr * sec); out = np.zeros(n)
+    beat = 60 / 100; e8 = beat / 2
+    mf = lambda m: 440 * 2 ** ((m - 69) / 12)
+    def add(sig, at):
+        i = int(at * sr); j = min(n, i + len(sig))
+        if 0 <= i < n: out[i:j] += sig[:j - i]
+    def koto(f, dur, amp):
+        t = np.arange(int(sr * max(dur, 0.3) * 2.2)) / sr
+        bend = 1 - 0.012 * np.exp(-t * 40)                        # 弾いた瞬間の音程の揺れ
+        ph = 2 * np.pi * f * np.cumsum(bend) / sr
+        w = sum((1 / k) * np.sin(k * ph) * np.exp(-t * (2.2 + 2.8 * k)) for k in range(1, 7))
+        w += 0.15 * np.sin(ph * 1.003) * np.exp(-t * 2)           # かすかなうなり
+        return amp * w * np.minimum(1, t / 0.002)
+    def tsuzumi(amp, hi=False):                                    # ポン（鼓）／ テン（締太鼓）
+        t = np.arange(int(sr * 0.5)) / sr
+        f0, f1 = (420, 330) if hi else (240, 150)
+        f = f1 + (f0 - f1) * np.exp(-t * 30)
+        w = np.sin(2 * np.pi * np.cumsum(f) / sr)
+        return amp * w * np.exp(-t * (14 if hi else 7))
+    YO = [62, 64, 67, 69, 71, 74, 76, 79, 81, 83, 86]
+    for k, m in enumerate(YO):                                     # さらりん
+        add(koto(mf(m), 0.4, 0.10), 0.05 + k * 0.055)
+    t0 = 0.85
+    mel = [[(74, 2), (76, 1), (74, 1), (71, 2), (69, 2)],
+           [(71, 1), (74, 1), (76, 2), (79, 2), (76, 2)],
+           [(74, 2), (71, 1), (69, 1), (67, 2), (69, 2)],
+           [(71, 3), (69, 1), (67, 4)],
+           [(74, 2), (76, 1), (79, 1), (81, 2), (79, 2)],
+           [(76, 1), (74, 1), (71, 2), (74, 4)]]
+    roots = [50, 55, 52, 50, 55, 50]
+    for b, bar in enumerate(mel):
+        tb = t0 + b * beat * 4
+        r = roots[b]
+        add(koto(mf(r - 12), beat * 2, 0.22), tb); add(koto(mf(r - 5), beat * 2, 0.14), tb + beat * 2)
+        add(tsuzumi(0.30), tb); add(tsuzumi(0.16, True), tb + beat * 1.5); add(tsuzumi(0.20), tb + beat * 2.5)
+        tt = tb
+        for (m, l) in bar:
+            add(koto(mf(m), l * e8, 0.24), tt)
+            if l >= 2: add(koto(mf(m + 12), l * e8, 0.05), tt + 0.012)   # 合わせ爪の重ね
+            tt += l * e8
+    end = t0 + len(mel) * beat * 4                                  # 締め：下りのさらりん
+    for k, m in enumerate(reversed(YO[:7])):
+        add(koto(mf(m), 0.4, 0.08), end + k * 0.06)
+    fade = np.minimum(1, np.minimum(np.arange(n) / (sr * 0.05), (n - np.arange(n)) / (sr * 1.2)))
+    out = out * fade
+    rev = out.copy()
+    for dl, g in ((0.061, 0.22), (0.113, 0.16), (0.173, 0.10)):
         k = int(dl * sr); rev[k:] += out[:-k] * g
     out = rev / max(1e-9, np.abs(rev).max()) * 0.5
     pcm = (out * 32767).astype('<i2')
