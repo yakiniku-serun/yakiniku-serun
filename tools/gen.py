@@ -1045,11 +1045,13 @@ def render(cfg, out):
             NIGHT.draw_snow(im, t, {2}); im = im.convert('RGB')
         im.save(os.path.join(tmp, f'{fi:04d}.png'))
         if fi in (60, 200, 330, 420): im.save(out.replace('.mp4', f'_check{fi}.png'))
-    bgm = os.path.join(tmp, 'bgm.wav'); make_bgm(bgm, seed=start.toordinal(), style=th.get('bgm'))
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', os.path.join(tmp, '%04d.png'),
-                    '-i', bgm, '-shortest',
-                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-crf', '20', '-movflags', '+faststart',
-                    '-c:a', 'aac', '-b:a', '128k', '-ac', '2', out], check=True)
+    vid = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-crf', '20', '-movflags', '+faststart']
+    if cfg.get('mute'):                                   # 音なし（"mute": true）
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', os.path.join(tmp, '%04d.png')] + vid + ['-an', out], check=True)
+    else:
+        bgm = os.path.join(tmp, 'bgm.wav'); make_bgm(bgm, seed=start.toordinal(), style=th.get('bgm'))
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', os.path.join(tmp, '%04d.png'),
+                        '-i', bgm, '-shortest'] + vid + ['-c:a', 'aac', '-b:a', '128k', '-ac', '2', out], check=True)
     shutil.rmtree(tmp)
 
 if __name__ == '__main__':
