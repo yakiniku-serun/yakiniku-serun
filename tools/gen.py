@@ -32,7 +32,10 @@ WK_SUN = ['日', '月', '火', '水', '木', '金', '土']
 # ---------- 季節テーマ（月×モードで24種類） ----------
 # accent: タイトル下の線や飾りの色 / fx: 背景の動き
 THEMES = {
-    (1, 'announce'): dict(accent=(200, 40, 40), fx='confetti', cols=[(212, 175, 55), (200, 40, 40)], tag='迎春'),
+    # 2027年1月：初日の出＋干支の羊・紅白幕・琴のBGM
+    (1, 'announce'): dict(accent=(196, 45, 45), fx='confetti', cols=[(212, 175, 55), (220, 70, 70)], tag='迎春', yusei=True,
+                          bg=((255, 240, 226), (255, 251, 246)), deco=['kohaku', 'hinode'], greet='〜 謹賀新年 今年もよろしく 〜',
+                          costume='hitsuji', bgm='koto'),
     (1, 'reminder'): dict(accent=(212, 160, 40), fx='plum', cols=[(225, 90, 120)], tag='新春'),
     (2, 'announce'): dict(accent=(90, 140, 200), fx='snow', cols=[(170, 200, 230)], tag='冬'),
     (2, 'reminder'): dict(accent=(220, 90, 130), fx='heart', cols=[(235, 120, 150)], tag='バレンタイン'),
@@ -356,7 +359,82 @@ def deco_snowman(d, t):
     r = spr.rotate(ang, resample=Image.BICUBIC, center=(spr.width / 2, spr.height))
     d._image.paste(r, (int(965 - spr.width / 2), int(525 - spr.height)), r)
 
-DECO = dict(snowman=deco_snowman, leafgarland=deco_leafgarland, imo=deco_imo, holly=deco_holly, tree=deco_tree, snowground=deco_snowground,
+def deco_kohaku(d, t):
+    # 上の紅白幕（たて縞）＋金の房ひも
+    sw = 54
+    for i in range(0, W // sw + 1):
+        d.rectangle([i * sw, 0, i * sw + sw, 66], fill=(205, 45, 50) if i % 2 == 0 else (255, 255, 255))
+    d.rectangle([0, 0, W, 12], fill=(60, 45, 40))
+    for k in range(4):                                    # ひものたるみ
+        x0 = k * 270; x1 = x0 + 270
+        pts = [(x0 + (x1 - x0) * j / 20, 66 + 26 * math.sin(math.pi * j / 20)) for j in range(21)]
+        d.line(pts, fill=(212, 170, 60), width=8, joint='curve')
+    for k in range(5):                                    # 房（ゆれる）
+        x = k * 270; s = math.sin(t * 2.2 + k) * 6
+        d.ellipse([x - 13, 58, x + 13, 84], fill=(212, 170, 60), outline=(160, 120, 40), width=3)
+        d.polygon([(x - 10, 82), (x + 10, 82), (x + 14 + s, 136), (x - 14 + s, 136)], fill=(200, 45, 50))
+        for j in range(-2, 3): d.line([x + j * 5, 90, x + j * 6 + s, 134], fill=(165, 30, 40), width=2)
+
+_SHEEP = {}
+def _sheep_sprite():
+    # 干支の羊（オリジナル・3倍で描いて縮小）
+    if 'spr' in _SHEEP: return _SHEEP['spr']
+    K = 3; im = Image.new('RGBA', (240 * K, 220 * K), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    S = lambda *v: [x * K for x in v]
+    WOOL, WL = (253, 250, 242), (190, 178, 160)
+    for lx in (78, 112, 140, 170):                        # 足
+        d.rounded_rectangle(S(lx - 9, 150, lx + 9, 196), radius=8 * K, fill=(90, 70, 60))
+    puffs = [(120, 120, 62)] + [(120 + 70 * math.cos(a), 118 + 44 * math.sin(a), 30) for a in [i * 2 * math.pi / 11 for i in range(11)]]
+    for (x, y, r) in puffs: d.ellipse(S(x - r, y - r, x + r, y + r), fill=WL)
+    for (x, y, r) in puffs: d.ellipse(S(x - r + 4, y - r + 4, x + r - 4, y + r - 4), fill=WOOL)
+    # 顔
+    d.ellipse(S(18, 70, 96, 150), fill=(250, 225, 205), outline=(150, 110, 90), width=3 * K)
+    d.ellipse(S(28, 48, 90, 92), fill=WOOL, outline=WL, width=3 * K)             # 前髪のもこもこ
+    for sg, ex in ((-1, 22), (1, 92)):                                            # くるんとした角
+        cx_, cy_ = ex, 92
+        pts = [(cx_ + sg * (4 + j * 1.4) * math.cos(j * 0.5), cy_ + (4 + j * 1.4) * math.sin(j * 0.5)) for j in range(16)]
+        d.line([(x * K, y * K) for x, y in pts], fill=(205, 160, 80), width=7 * K, joint='curve')
+    for ex in (44, 72):
+        d.ellipse(S(ex - 6, 102, ex + 6, 116), fill=(35, 35, 45)); d.ellipse(S(ex - 3, 104, ex, 108), fill=(255, 255, 255))
+    ck = Image.new('RGBA', im.size, (0, 0, 0, 0)); cd = ImageDraw.Draw(ck)
+    for ex in (34, 82): cd.ellipse(S(ex - 10, 118, ex + 10, 130), fill=(255, 140, 150, 160))
+    im.alpha_composite(ck.filter(ImageFilter.GaussianBlur(3 * K))); d = ImageDraw.Draw(im)
+    d.arc(S(48, 120, 58, 132), 0, 180, fill=(120, 70, 60), width=3 * K); d.arc(S(58, 120, 68, 132), 0, 180, fill=(120, 70, 60), width=3 * K)
+    # 首の紅白ひもと金の鈴
+    d.arc(S(30, 112, 100, 162), 20, 160, fill=(205, 45, 50), width=6 * K)
+    d.ellipse(S(55, 150, 75, 170), fill=(230, 185, 60), outline=(160, 120, 40), width=2 * K)
+    d.line(S(58, 162, 72, 162), fill=(160, 120, 40), width=2 * K)
+    spr = im.resize((int(240 * 0.8), int(220 * 0.8)), Image.LANCZOS)
+    _SHEEP['spr'] = spr
+    return spr
+
+def _cloud(d, cx, cy, s, fill, line):
+    parts = [(-60, 0, 34), (-20, -18, 40), (28, -10, 36), (66, 4, 28), (0, 10, 34)]
+    for (x, y, r) in parts: d.ellipse([cx + (x - r) * s, cy + (y - r) * s, cx + (x + r) * s, cy + (y + r) * s], fill=line)
+    for (x, y, r) in parts: d.ellipse([cx + (x - r + 5) * s, cy + (y - r + 5) * s, cx + (x + r - 5) * s, cy + (y + r - 5) * s], fill=fill)
+
+def deco_hinode(d, t):
+    # 右上：初日の出がのぼり、光がゆっくり回る。金の雲に干支の羊
+    cx, cy0 = 985, 250
+    rise = ease(t / 1.8)
+    cy = cy0 + 110 * (1 - rise)
+    rr = 220 * rise
+    for i in range(16):                                    # 光（背景にとけるうすい金色）
+        a0 = t * 0.25 + i * 2 * math.pi / 16
+        c = (255, 228, 178) if i % 2 == 0 else (255, 238, 205)
+        d.polygon([(cx, cy), (cx + rr * math.cos(a0), cy + rr * math.sin(a0)), (cx + rr * math.cos(a0 + 0.17), cy + rr * math.sin(a0 + 0.17))], fill=c)
+    r = 64
+    d.ellipse([cx - r - 10, cy - r - 10, cx + r + 10, cy + r + 10], fill=(250, 190, 150))
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(225, 55, 50))
+    _cloud(d, cx + 10 + math.sin(t * 0.8) * 8, cy0 + 60, 0.9, (248, 220, 140), (205, 155, 60))
+    _cloud(d, 960 + math.sin(t * 0.8 + 2) * 8, 610, 1.0, (250, 230, 165), (205, 155, 60))
+    spr = _sheep_sprite()
+    hop = abs(math.sin(t * math.pi * 0.9)) * 10 if t > 1.5 else 0
+    ap = ease((t - 1.0) / 0.6)
+    if ap > 0:
+        d._image.paste(spr, (int(965 - spr.width / 2), int(615 - spr.height - hop + 40 * (1 - ap))), spr)
+
+DECO = dict(kohaku=deco_kohaku, hinode=deco_hinode, snowman=deco_snowman,leafgarland=deco_leafgarland, imo=deco_imo, holly=deco_holly, tree=deco_tree, snowground=deco_snowground,
             mizuhiki=deco_mizuhiki, kadomatsu=deco_kadomatsu, kagami=deco_kagami)
 
 
@@ -544,7 +622,7 @@ def kun(im, cx, cy, s, mo, blink, t, costume=None):
     oy_body = oy + int(PAD * s)
     im.paste(spr, (ox, oy), spr)
     d = ImageDraw.Draw(im)
-    for mx, ph in (() if costume in ('mochi', 'kuri') else ((300, 0.0),) if costume in ('santa', 'knit') else ((300, 0.0), (510, 1.7))):
+    for mx, ph in (() if costume in ('mochi', 'kuri', 'hitsuji') else ((300, 0.0),) if costume in ('santa', 'knit') else ((300, 0.0), (510, 1.7))):
         for j in range(2):
             k = ((t * 0.9 + ph * 0.3 + j * 0.5) % 1.0)
             pts = [(ox + mx * s + math.sin(n * 0.55 + t * 3 + ph) * (6 + n * 1.3), oy_body + 40 * s - n * 9 - k * 60) for n in range(8)]
@@ -587,6 +665,18 @@ def costume_draw(d, kind, t, P):
             d.polygon(body, fill=(130, 75, 40), outline=INK, width=8)
             d.chord([mx - 72, y - 40, mx + 72, y + 30], 0, 180, fill=(225, 195, 140), outline=INK, width=8)
             d.line([mx - 20, y - 70, mx - 6, y - 82], fill=(185, 130, 85), width=6)   # つや
+    elif kind == 'hitsuji':
+        # 干支の羊：網の上にもこもこの羊毛ぼうし＋くるんとした角（ゆらゆら）
+        WOOL, WL = (253, 250, 242), (150, 140, 125)
+        sw = math.sin(t * 2.0) * 6
+        puffs = [(515 + sw, P - 70, 92)] + [(515 + sw * (0.6 + 0.4 * abs(math.cos(a))) + 175 * math.cos(a), P - 40 + 80 * math.sin(a), 52)
+                                             for a in [math.pi + i * math.pi / 6 for i in range(7)]]
+        for (x, y, r) in puffs: d.ellipse([x - r, y - r, x + r, y + r], fill=INK)
+        for (x, y, r) in puffs: d.ellipse([x - r + LW, y - r + LW, x + r - LW, y + r - LW], fill=WOOL)
+        for (x, y, r) in puffs[1:]: d.arc([x - r * 0.5, y - r * 0.4, x + r * 0.5, y + r * 0.5], 200, 330, fill=WL, width=5)
+        for sg, ex in ((-1, 340), (1, 690)):
+            pts = [(ex + sg * (8 + j * 3.2) * math.cos(j * 0.48 + 1.2), P + 10 + (8 + j * 3.2) * math.sin(j * 0.48 + 1.2)) for j in range(17)]
+            d.line(pts, fill=INK, width=30, joint='curve'); d.line(pts, fill=(215, 170, 90), width=14, joint='curve')
     elif kind == 'mochi':
         # 網の上でお餅が焼けてぷくーっとふくらむ
         for i, (mx, ph) in enumerate(((190, 0.0), (520, 1.3))):
@@ -657,6 +747,8 @@ def make_bgm(path, sec=SEC, seed=0, style=None):
         return _bgm_autumn(path, sec, seed)
     if style == 'xmas':
         return _bgm_xmas(path, sec, seed)
+    if style == 'koto':
+        return _bgm_koto(path, sec, seed)
     rng = np.random.default_rng(seed)
     def tone(f, dur, amp, kind='bell'):
         t = np.arange(int(sr * dur)) / sr
@@ -794,6 +886,58 @@ def _bgm_xmas(path, sec, seed):
     with wave.open(path, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(pcm.tobytes())
 
+def _bgm_koto(path, sec, seed):
+    # お正月：琴（倍音合成）＋太鼓＋鈴。D の陽音階（レミソラシ）で自作メロディ
+    import numpy as np, wave
+    sr = 44100; n = int(sr * sec); out = np.zeros(n)
+    beat = 60 / 96
+    mf = lambda m: 440 * 2 ** ((m - 69) / 12)
+    def add(sig, at):
+        i = int(at * sr); j = min(n, i + len(sig))
+        if 0 <= i < n: out[i:j] += sig[:j - i]
+    rng = np.random.default_rng(seed)
+    def koto(f, dur, amp):
+        t = np.arange(int(sr * max(dur, 0.4) * 2.2)) / sr
+        bend = 1 + 0.012 * np.exp(-t * 40)                 # 弾いた瞬間だけ少し高い（琴らしさ）
+        ph = 2 * np.pi * f * np.cumsum(bend) / sr
+        w = sum(a * np.sin(k * ph) * np.exp(-t * (2.2 + k * 1.6)) for k, a in ((1, 1.0), (2, 0.55), (3, 0.35), (4, 0.18), (5, 0.1), (7, 0.05)))
+        click = rng.standard_normal(len(t)) * np.exp(-t * 400) * 0.25
+        return amp * (w + click) * np.minimum(1, t / 0.002)
+    def taiko(amp):
+        t = np.arange(int(sr * 0.5)) / sr
+        f = 70 + 50 * np.exp(-t * 18)
+        return amp * (np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 7) + rng.standard_normal(len(t)) * np.exp(-t * 60) * 0.2)
+    def suzu(amp):
+        t = np.arange(int(sr * 0.25)) / sr
+        return amp * sum(np.sin(2 * np.pi * f * t) for f in (4200, 5600, 6900)) * np.exp(-t * 16) / 3
+    D4, E4, G4, A4, B4, D5, E5 = 62, 64, 67, 69, 71, 74, 76
+    _ = None
+    bars = [[A4, _, B4, A4, G4, _, E4, _], [G4, A4, D5, _, B4, A4, _, _],
+            [E5, D5, B4, _, A4, B4, A4, G4], [E4, _, G4, _, A4, _, _, _],
+            [A4, _, B4, D5, E5, _, D5, B4], [A4, G4, E4, G4, D4, _, _, _]]
+    roots = [50, 55, 52, 57, 50, 50]                      # D G E A D D
+    bar = beat * 4
+    for b, notes in enumerate(bars):
+        tb = b * bar
+        for k, m in enumerate(notes):
+            if m is not None: add(koto(mf(m), beat * 0.5, 0.2), tb + k * beat / 2)
+        r = roots[b]
+        for k, m in enumerate((r, r + 7, r + 12, r + 7)):  # 低い弦のアルペジオ
+            add(koto(mf(m - 12), beat, 0.09), tb + k * beat)
+        add(taiko(0.35), tb)
+        if b % 2 == 1: add(taiko(0.22), tb + beat * 3); add(taiko(0.22), tb + beat * 3.5)
+    for k in range(6): add(suzu(0.06), 0.05 + k * 0.07)   # はじまりの鈴
+    for k in range(8): add(suzu(0.05), 5 * bar + beat * 1.5 + k * 0.08)
+    fade = np.minimum(1, np.minimum(np.arange(n) / (sr * 0.2), (n - np.arange(n)) / (sr * 1.5)))
+    out = out * fade
+    rev = out.copy()
+    for dl, g in ((0.061, 0.28), (0.113, 0.2), (0.179, 0.14), (0.251, 0.08)):
+        k = int(dl * sr); rev[k:] += out[:-k] * g
+    out = rev / max(1e-9, np.abs(rev).max()) * 0.5
+    pcm = (out * 32767).astype('<i2')
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(pcm.tobytes())
+
 def render(cfg, out):
     start, end = iso(cfg['start']), iso(cfg['end'])
     mode = cfg.get('mode', 'month')                      # month=1日〜末 / week=第3週〜翌月第2週
@@ -873,7 +1017,7 @@ def render(cfg, out):
                     st = T_DATES + STEP * i + 0.4
                     NIGHT.burst(im, *CELLS[x], (t - st) / 0.8)
                 d = ImageDraw.Draw(im)
-        ky = (1745 if th.get('costume') == 'knit' else 1700 if th.get('costume') == 'santa' else 1650) if compact else 1620
+        ky = (1745 if th.get('costume') in ('knit', 'hitsuji') else 1700 if th.get('costume') == 'santa' else 1650) if compact else 1620
         enter = ease((t - 0.8) / 0.7)
         kx = W - 200 + int(500 * (1 - enter))
         talking = T_DATES <= t < T_END or (T_END + 0.6 <= t < T_END + 2.4)
